@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scry reader states - prototype</title>
+<style>
+/* ============================================================
+   PROTOTYPE for issue #17: consumer-friendly managed reader states
+   Three variants: terminal / wizard / companion.
+   Throwaway. Not the production reader.
+   ============================================================ */
+:root{
+  --bar-h: 56px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:#0e0e10;
+  color:#dcdce2;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+#app{height:calc(100dvh - var(--bar-h));overflow:hidden}
+button{font:inherit;cursor:pointer}
+input{font:inherit}
+
+/* ---------- shared driver bar ---------- */
+#bar{
+  position:fixed;left:0;right:0;bottom:0;height:var(--bar-h);
+  display:flex;align-items:center;gap:10px;padding:0 12px;
+  background:#0a0a0c;border-top:1px dashed #3a3a44;z-index:50;
+  font-size:12px;color:#7a7a85;
+}
+#bar .proto-tag{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10px;
+  letter-spacing:.08em;text-transform:uppercase;color:#7a7a85;
+  border:1px solid #3a3a44;padding:3px 6px;border-radius:4px;white-space:nowrap;
+}
+#bar .sep{width:1px;height:20px;background:#26262e}
+#bar .group{display:flex;align-items:center;gap:4px;overflow-x:auto;scrollbar-width:none}
+#bar .group::-webkit-scrollbar{display:none}
+#bar .lbl{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#5a5a64;white-space:nowrap}
+#bar button{
+  background:transparent;border:1px solid #26262e;color:#a3a3ad;
+  padding:4px 10px;border-radius:4px;font-size:12px;white-space:nowrap;
+}
+#bar button:hover{border-color:#3a3a44;color:#dcdce2}
+#bar button.on{background:#c9973e;border-color:#c9973e;color:#0e0e10;font-weight:600}
+#bar button:focus-visible{outline:2px solid #c9973e;outline-offset:1px}
+@media (max-width:640px){
+  #bar{flex-wrap:nowrap;padding:0 8px;gap:6px}
+  #bar .proto-tag{display:none}
+  #bar .lbl{display:none}
+}
+
+/* ============================================================
+   VARIANT: TERMINAL
+   ============================================================ */
+.v-terminal{
+  --bg:#0e0e10;--panel:#141417;--border:#26262e;--text:#dcdce2;
+  --dim:#a3a3ad;--faint:#7a7a85;--accent:#c9973e;--err:#e06c5a;--ok:#8fbf7f;
+  font-family:ui-monospace,"Cascadia Mono","JetBrains Mono",Menlo,Consolas,monospace;
+  height:100%;display:flex;flex-direction:column;background:var(--bg);
+}
+.v-terminal .t-status{
+  display:flex;align-items:center;gap:8px;padding:8px 14px;
+  border-bottom:1px solid var(--border);font-size:12px;color:var(--faint);
+}
+.v-terminal .t-status .dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex:none}
+.v-terminal .t-status .dot.live{background:var(--ok)}
+.v-terminal .t-status .dot.err{background:var(--err)}
+.v-terminal .t-status .sp{flex:1}
+.v-terminal .t-body{flex:1;overflow-y:auto;padding:14px;font-size:13px;line-height:1.6}
+.v-terminal .t-body .log{color:var(--dim);white-space:pre-wrap;word-break:break-word}
+.v-terminal .t-body .log .ok{color:var(--ok)}
+.v-terminal .t-body .log .err{color:var(--err)}
+.v-terminal .t-body .log .acc{color:var(--accent)}
+.v-terminal .t-body .log .faint{color:var(--faint)}
+.v-terminal .t-prompt{display:flex;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--border)}
+.v-terminal .t-prompt .ps1{color:var(--accent);font-size:13px;white-space:nowrap}
+.v-terminal .t-prompt input{
+  flex:1;background:transparent;border:none;outline:none;color:var(--text);
+  font-family:inherit;font-size:13px;overflow-wrap:anywhere;
+}
+.v-terminal .t-prompt input:focus-visible{outline:1px solid var(--accent);outline-offset:2px;border-radius:2px}
+.v-terminal .t-tree{padding:4px 0 0 0;font-size:13px}
+.v-terminal .t-tree .row{display:flex;align-items:center;gap:8px;padding:3px 6px;border-radius:3px;color:var(--dim)}
+.v-terminal .t-tree .row:hover{background:var(--panel)}
+.v-terminal .t-tree .row.sel{background:var(--panel);color:var(--text)}
+.v-terminal .t-tree .row .sz{color:var(--faint);font-size:11px;margin-left:auto}
+.v-terminal .t-tree .row button{background:none;border:none;color:inherit;font-family:inherit;font-size:13px;text-align:left;padding:0}
+.v-terminal .t-tree .row button:focus-visible{outline:1px solid var(--accent);outline-offset:2px;border-radius:2px}
+.v-terminal .t-doc{padding:4px 6px;font-size:13px;color:var(--text);white-space:pre-wrap;word-break:break-word}
+.v-terminal .t-doc pre{background:var(--panel);border:1px solid var(--border);border-radius:3px;padding:10px 12px;font-family:inherit;font-size:12px;overflow-x:auto;margin:8px 0;white-space:pre}
+.v-terminal .t-doc table{border-collapse:collapse;width:100%;margin:8px 0;font-size:12px}
+.v-terminal .t-doc th,.v-terminal .t-doc td{border:1px solid var(--border);padding:5px 8px;text-align:left}
+.v-terminal .t-doc th{color:var(--dim);font-weight:600}
+.v-terminal .t-doc .h{color:var(--accent);font-weight:700}
+.v-terminal .t-doc .dim{color:var(--dim)}
+.v-terminal .t-actions{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--border)}
+.v-terminal .t-actions button{
+  background:var(--panel);border:1px solid var(--border);color:var(--text);
+  font-family:inherit;font-size:12px;padding:6px 12px;border-radius:3px;
+}
+.v-terminal .t-actions button:hover{border-color:var(--accent);color:var(--accent)}
+.v-terminal .t-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.v-terminal .t-actions button.primary{background:var(--accent);border-color:var(--accent);color:#0e0e10;font-weight:600}
+.v-terminal .t-progress{height:2px;background:var(--border);position:relative;overflow:hidden}
+.v-terminal .t-progress .fill{position:absolute;inset:0;background:var(--accent);width:0;transition:width .4s ease}
+@media (prefers-reduced-motion:reduce){.v-terminal .t-progress .fill{transition:none}}
+
+/* ============================================================
+   VARIANT: WIZARD
+   ============================================================ */
+.v-wizard{
+  --bg:#121216;--panel:#1a1a20;--border:#2a2a33;--text:#e8e8ee;
+  --dim:#a8a8b4;--faint:#7c7c88;--accent:#5b8cff;--err:#e06c5a;--ok:#8fbf7f;
+  height:100%;display:flex;flex-direction:column;background:var(--bg);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+.v-wizard .w-top{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--border)}
+.v-wizard .w-top .mark{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--accent);border:1px solid var(--border);padding:4px 8px;border-radius:6px}
+.v-wizard .w-top .sp{flex:1}
+.v-wizard .w-top .conn{font-size:12px;color:var(--faint);font-family:ui-monospace,Menlo,Consolas,monospace}
+.v-wizard .w-steps{display:flex;gap:0;padding:16px 20px 0}
+.v-wizard .w-step{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--faint)}
+.v-wizard .w-step .n{
+  width:22px;height:22px;border-radius:50%;border:1px solid var(--border);
+  display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex:none;
+}
+.v-wizard .w-step.done .n{background:var(--accent);border-color:var(--accent);color:#0e0e10}
+.v-wizard .w-step.cur{color:var(--text)}
+.v-wizard .w-step.cur .n{border-color:var(--accent);color:var(--accent)}
+.v-wizard .w-step .line{width:28px;height:1px;background:var(--border);margin:0 8px}
+.v-wizard .w-body{flex:1;overflow-y:auto;padding:28px 20px;display:flex;flex-direction:column;align-items:flex-start;max-width:560px;width:100%;margin:0 auto}
+.v-wizard .w-body h1{font-size:22px;font-weight:650;letter-spacing:-.01em;color:var(--text);margin-bottom:8px}
+.v-wizard .w-body p{font-size:14px;color:var(--dim);line-height:1.55;max-width:46ch;margin-bottom:20px}
+.v-wizard .w-body .code{
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:var(--text);
+  background:var(--panel);border:1px solid var(--border);border-radius:10px;
+  padding:12px 14px;width:100%;overflow-wrap:anywhere;word-break:break-word;line-height:1.5;
+}
+.v-wizard .w-body input.code{
+  outline:none;color:var(--text);
+}
+.v-wizard .w-body input.code:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(91,140,255,.18)}
+.v-wizard .w-body input.code.err{border-color:var(--err);box-shadow:0 0 0 3px rgba(224,108,90,.15)}
+.v-wizard .w-body .hint{font-size:12px;color:var(--faint);margin-top:8px;line-height:1.5}
+.v-wizard .w-body .hint.err{color:var(--err)}
+.v-wizard .w-actions{display:flex;gap:10px;margin-top:24px;width:100%}
+.v-wizard .w-actions button{
+  border-radius:10px;padding:10px 18px;font-size:14px;font-weight:600;border:1px solid var(--border);
+  background:var(--panel);color:var(--text);
+}
+.v-wizard .w-actions button:hover{border-color:var(--accent)}
+.v-wizard .w-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.v-wizard .w-actions button.primary{background:var(--accent);border-color:var(--accent);color:#0e0e10}
+.v-wizard .w-actions button.ghost{background:transparent}
+.v-wizard .w-progress{width:100%;height:6px;background:var(--border);border-radius:99px;overflow:hidden;margin-top:4px}
+.v-wizard .w-progress .fill{height:100%;background:var(--accent);width:0;border-radius:99px;transition:width .4s ease}
+@media (prefers-reduced-motion:reduce){.v-wizard .w-progress .fill{transition:none}}
+.v-wizard .w-progress .stages{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);margin-top:6px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.v-wizard .w-chips{display:flex;gap:6px;margin-bottom:14px}
+.v-wizard .w-chips button{
+  border-radius:99px;padding:6px 14px;font-size:12px;font-weight:600;border:1px solid var(--border);
+  background:transparent;color:var(--dim);
+}
+.v-wizard .w-chips button.on{background:var(--accent);border-color:var(--accent);color:#0e0e10}
+.v-wizard .w-chips button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.v-wizard .w-list{width:100%;display:flex;flex-direction:column;gap:6px}
+.v-wizard .w-item{
+  display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--border);
+  border-radius:10px;padding:10px 14px;width:100%;text-align:left;color:var(--text);font-size:13px;
+}
+.v-wizard .w-item:hover{border-color:var(--accent)}
+.v-wizard .w-item:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.v-wizard .w-item .ic{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--faint);font-size:12px;flex:none}
+.v-wizard .w-item .nm{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;overflow-wrap:anywhere}
+.v-wizard .w-item .sz{margin-left:auto;font-size:11px;color:var(--faint);font-family:ui-monospace,Menlo,Consolas,monospace;flex:none}
+.v-wizard .w-doc{width:100%;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px 18px;font-size:13px;line-height:1.6;color:var(--text)}
+.v-wizard .w-doc h2{font-size:16px;margin-bottom:8px;color:var(--text)}
+.v-wizard .w-doc .dim{color:var(--dim)}
+.v-wizard .w-doc pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;overflow-x:auto;margin:10px 0}
+.v-wizard .w-doc table{border-collapse:collapse;width:100%;margin:10px 0;font-size:12px}
+.v-wizard .w-doc th,.v-wizard .w-doc td{border:1px solid var(--border);padding:6px 8px;text-align:left}
+.v-wizard .w-doc th{color:var(--dim);font-weight:600}
+.v-wizard .w-back{background:none;border:none;color:var(--faint);font-size:12px;padding:6px 0;margin-bottom:12px}
+.v-wizard .w-back:hover{color:var(--text)}
+.v-wizard .w-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+
+/* ============================================================
+   VARIANT: COMPANION
+   ============================================================ */
+.v-companion{
+  --bg:#0d1117;--panel:#161b23;--border:#232a35;--text:#e6e9ee;
+  --dim:#9aa4b2;--faint:#6e7886;--accent:#e0704f;--err:#e06c5a;--ok:#8fbf7f;
+  height:100%;display:flex;flex-direction:column;background:var(--bg);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+.v-companion .c-head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border)}
+.v-companion .c-ava{
+  width:30px;height:30px;border-radius:50%;background:var(--accent);color:#0d1117;
+  display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none;
+}
+.v-companion .c-head .who{font-size:13px;font-weight:600;color:var(--text)}
+.v-companion .c-head .sub{font-size:11px;color:var(--faint)}
+.v-companion .c-head .sp{flex:1}
+.v-companion .c-head .state{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);border:1px solid var(--border);padding:3px 8px;border-radius:99px}
+.v-companion .c-head .state.live{color:var(--ok);border-color:rgba(143,191,127,.4)}
+.v-companion .c-head .state.err{color:var(--err);border-color:rgba(224,108,90,.4)}
+.v-companion .c-body{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.v-companion .c-msg{max-width:88%;display:flex;flex-direction:column;gap:4px}
+.v-companion .c-msg.bot{align-self:flex-start;align-items:flex-start}
+.v-companion .c-msg.me{align-self:flex-end;align-items:flex-end}
+.v-companion .c-bubble{
+  padding:10px 14px;border-radius:16px;font-size:13px;line-height:1.55;color:var(--text);
+  overflow-wrap:anywhere;word-break:break-word;
+}
+.v-companion .c-msg.bot .c-bubble{background:var(--panel);border:1px solid var(--border);border-bottom-left-radius:4px}
+.v-companion .c-msg.me .c-bubble{background:var(--accent);color:#0d1117;border-bottom-right-radius:4px;font-weight:500}
+.v-companion .c-msg .meta{font-size:10px;color:var(--faint);font-family:ui-monospace,Menlo,Consolas,monospace;padding:0 4px}
+.v-companion .c-typing{display:flex;gap:4px;padding:12px 14px}
+.v-companion .c-typing i{width:6px;height:6px;border-radius:50%;background:var(--faint);animation:c-blink 1.2s infinite}
+.v-companion .c-typing i:nth-child(2){animation-delay:.2s}
+.v-companion .c-typing i:nth-child(3){animation-delay:.4s}
+@keyframes c-blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.v-companion .c-typing i{animation:none;opacity:.5}}
+.v-companion .c-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+.v-companion .c-actions button{
+  background:transparent;border:1px solid var(--border);color:var(--dim);
+  border-radius:99px;padding:6px 14px;font-size:12px;font-weight:600;
+}
+.v-companion .c-actions button:hover{border-color:var(--accent);color:var(--accent)}
+.v-companion .c-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.v-companion .c-actions button.primary{background:var(--accent);border-color:var(--accent);color:#0d1117}
+.v-companion .c-docs{display:flex;flex-direction:column;gap:6px;width:100%}
+.v-companion .c-doc{
+  background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px 14px;
+  text-align:left;color:var(--text);font-size:13px;display:flex;align-items:center;gap:10px;width:100%;
+}
+.v-companion .c-doc:hover{border-color:var(--accent)}
+.v-companion .c-doc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.v-companion .c-doc .nm{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+.v-companion .c-doc .sz{margin-left:auto;font-size:10px;color:var(--faint);font-family:ui-monospace,Menlo,Consolas,monospace;flex:none}
+.v-companion .c-docview{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.6;color:var(--text);width:100%}
+.v-companion .c-docview h2{font-size:15px;margin-bottom:6px}
+.v-companion .c-docview pre{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;overflow-x:auto;margin:8px 0}
+.v-companion .c-docview .dim{color:var(--dim)}
+.v-companion .c-input{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--border);align-items:center}
+.v-companion .c-input input{
+  flex:1;background:var(--panel);border:1px solid var(--border);border-radius:99px;
+  padding:10px 16px;color:var(--text);font-size:13px;outline:none;font-family:ui-monospace,Menlo,Consolas,monospace;
+  overflow-wrap:anywhere;
+}
+.v-companion .c-input input:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(224,112,79,.15)}
+.v-companion .c-input input.err{border-color:var(--err)}
+.v-companion .c-send{
+  width:36px;height:36px;border-radius:50%;background:var(--accent);border:none;color:#0d1117;
+  font-size:15px;font-weight:700;flex:none;
+}
+.v-companion .c-send:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.v-companion .c-send:disabled{opacity:.4;cursor:default}
+.v-companion .c-banner{
+  margin:0 16px;padding:8px 12px;border-radius:10px;font-size:12px;display:flex;align-items:center;gap:8px;
+  background:rgba(224,108,90,.1);border:1px solid rgba(224,108,90,.35);color:var(--err);
+}
+.v-companion .c-banner button{
+  margin-left:auto;background:transparent;border:1px solid var(--err);color:var(--err);
+  border-radius:99px;padding:3px 10px;font-size:11px;font-weight:600;flex:none;
+}
+.v-companion .c-banner button:focus-visible{outline:2px solid var(--err);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="bar" role="toolbar" aria-label="Prototype controls">
+  <span class="proto-tag">prototype #17</span>
+  <span class="sep"></span>
+  <span class="lbl">variant</span>
+  <div class="group" id="variant-group">
+    <button data-v="terminal" class="on">Terminal</button>
+    <button data-v="wizard">Wizard</button>
+    <button data-v="companion">Companion</button>
+  </div>
+  <span class="sep"></span>
+  <span class="lbl">state</span>
+  <div class="group" id="state-group">
+    <button data-s="first-run">first run</button>
+    <button data-s="code-entry">code entry</button>
+    <button data-s="pairing">pairing</button>
+    <button data-s="paired">paired</button>
+    <button data-s="error-invalid">invalid code</button>
+    <button data-s="error-expired">expired code</button>
+    <button data-s="disconnected">disconnected</button>
+    <button data-s="empty">empty</button>
+    <button data-s="loading">loading</button>
+  </div>
+</div>
+<script>
+/* ============================================================
+   State machine + three renderers. Throwaway prototype.
+   ============================================================ */
+const CODE = "docscrying-4f3a2c91b7e0d5a8-9c1e7b3f5a2d4c6e";
+
+const DOCS = [
+  {path:"CLAUDE.md", size:"12 KB", kind:"doc"},
+  {path:"README.md", size:"8 KB", kind:"doc"},
+  {path:"src/lib.rs", size:"46 KB", kind:"doc"},
+  {path:"docs/architecture.md", size:"21 KB", kind:"doc"},
+  {path:"docs/security.md", size:"9 KB", kind:"doc"},
+  {path:"scripts/deploy.sh", size:"3 KB", kind:"doc"},
+];
+const SKILL_DOCS = [
+  {path:"skills/scry-operations/SKILL.md", size:"18 KB", kind:"skill"},
+  {path:"skills/vps-operations/SKILL.md", size:"14 KB", kind:"skill"},
+];
+
+const DOC_BODY = `# CLAUDE.md
+
+This file is a playbook for agent sessions.
+
+## Rules
+- Current state only, no history
+- Measure, don't assert
+- One home per fact
+
+## Commands
+\`\`\`
+cargo test --workspace
+cargo build --release
+\`\`\`
+
+| Gate | Command | Status |
+|------|---------|--------|
+| L0   | cargo test | green |
+| L1   | clippy -D warnings | green |`;
+
+const state = {
+  variant: "terminal",
+  phase: "first-run",
+  code: "",
+  progress: 0,
+  stage: "rendezvous",
+  chip: "ALL",
+  openDoc: null,
+  entered: false,
+};
+
+const app = document.getElementById("app");
+
+/* ---------- shared helpers ---------- */
+function esc(s){return s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function setPhase(p){state.phase=p;render();}
+function focusPrimary(){
+  const el=app.querySelector("[data-autofocus]");
+  if(el) el.focus();
+}
+
+/* ---------- TERMINAL renderer ---------- */
+function renderTerminal(){
+  const s=state;
+  let statusDot="", statusText="";
+  switch(s.phase){
+    case "first-run": statusDot=""; statusText="not paired"; break;
+    case "code-entry": statusDot=""; statusText="awaiting code"; break;
+    case "pairing": statusDot="live"; statusText="pairing"; break;
+    case "paired": statusDot="live"; statusText="paired"; break;
+    case "error-invalid": statusDot="err"; statusText="code rejected"; break;
+    case "error-expired": statusDot="err"; statusText="code expired"; break;
+    case "disconnected": statusDot="err"; statusText="session dropped"; break;
+    case "empty": statusDot="live"; statusText="paired, 0 docs"; break;
+    case "loading": statusDot="live"; statusText="fetching"; break;
+  }
+  let body="";
+  const log=(h)=>body+=`<div class="log">${h}</div>`;
+
+  if(s.phase==="first-run"){
+    log(`<span class="acc">docscrying</span> v1.2 <span class="faint">· wormhole.zahranm.cloud</span>`);
+    log(`<span class="faint">point at a codebase, read it from anywhere</span>`);
+    log(`<span class="faint">zero install. browser wasm reader. codes rotate every 10 minutes.</span>`);
+    log(`<span class="faint">type <span class="acc">pair</span> to begin</span>`);
+  }
+  if(s.phase==="code-entry"){
+    log(`<span class="faint">rendezvous reachable</span> <span class="ok">[ok]</span>`);
+    log(`<span class="faint">paste the pairing code from your terminal</span>`);
+  }
+  if(s.phase==="pairing"){
+    log(`<span class="faint">rendezvous reachable</span> <span class="ok">[ok]</span>`);
+    log(`<span class="faint">key exchange</span> <span class="ok">[ok]</span>`);
+    log(`<span class="faint">index handshake</span> <span class="acc">[..]</span>`);
+  }
+  if(s.phase==="paired"){
+    log(`<span class="faint">rendezvous reachable</span> <span class="ok">[ok]</span>`);
+    log(`<span class="faint">key exchange</span> <span class="ok">[ok]</span>`);
+    log(`<span class="faint">index handshake</span> <span class="ok">[ok]</span>`);
+    log(`<span class="ok">paired</span> <span class="faint">· indexed ${listCount()} docs (109 KB)</span>`);
+    if(!s.openDoc) body+=renderTree();
+  }
+  if(s.phase==="error-invalid"){
+    log(`<span class="err">code rejected</span> <span class="faint">· check the code and try again</span>`);
+  }
+  if(s.phase==="error-expired"){
+    log(`<span class="err">code expired</span> <span class="faint">· codes rotate every 10 minutes</span>`);
+    log(`<span class="faint">restart the serve to mint a fresh code</span>`);
+  }
+  if(s.phase==="disconnected"){
+    log(`<span class="err">session dropped</span> <span class="faint">· rendezvous unreachable</span>`);
+    log(`<span class="faint">reconnect with a fresh code</span>`);
+  }
+  if(s.phase==="empty"){
+    log(`<span class="ok">paired</span> <span class="faint">· indexed 0 docs</span>`);
+    log(`<span class="faint">nothing doc-like found in this repo</span>`);
+  }
+  if(s.phase==="loading"){
+    log(`<span class="faint">fetching</span> <span class="acc">CLAUDE.md</span> <span class="faint">..</span>`);
+  }
+  if(s.phase==="paired" && s.openDoc){
+    body+=`<div class="t-doc">${renderDocBody()}</div>`;
+  }
+
+  let prompt="";
+  if(s.phase==="code-entry"){
+    prompt=`<div class="t-prompt"><span class="ps1">pairing code &gt;</span><input data-autofocus id="t-code" value="${esc(s.code)}" placeholder="docscrying-…" spellcheck="false"></div>`;
+  } else if(s.phase==="first-run"){
+    prompt=`<div class="t-prompt"><span class="ps1">&gt;</span><input data-autofocus id="t-cmd" placeholder="pair" spellcheck="false"></div>`;
+  }
+
+  let actions="";
+  if(s.phase==="error-invalid"||s.phase==="error-expired"||s.phase==="disconnected"){
+    actions=`<div class="t-actions"><button class="primary" data-act="retry">retry</button><button data-act="new-code">get a new code</button></div>`;
+  }
+  if(s.phase==="empty"){
+    actions=`<div class="t-actions"><button data-act="back">back to tree</button></div>`;
+  }
+  if(s.phase==="paired" && s.openDoc){
+    actions=`<div class="t-actions"><button data-act="back">back to tree</button></div>`;
+  }
+
+  app.innerHTML=`
+  <div class="v-terminal">
+    <div class="t-status"><span class="dot ${statusDot}"></span>${statusText}<span class="sp"></span><span>wormhole.zahranm.cloud</span></div>
+    ${s.phase==="pairing"||s.phase==="loading"?'<div class="t-progress"><div class="fill" style="width:'+s.progress+'%"></div></div>':''}
+    <div class="t-body">${body}</div>
+    ${prompt}${actions}
+  </div>`;
+}
+
+function activeList(){
+  const s=state;
+  return s.chip==="SKILLS" ? SKILL_DOCS : s.chip==="DOCS" ? DOCS : [...DOCS,...SKILL_DOCS];
+}
+function listCount(){ return activeList().length; }
+
+function renderTree(){
+  const s=state;
+  const list = activeList();
+  let h=`<div class="t-tree">`;
+  h+=`<div class="row"><button data-chip="ALL" class="${s.chip==="ALL"?"sel":""}">ALL</button><button data-chip="SKILLS" class="${s.chip==="SKILLS"?"sel":""}">SKILLS</button><button data-chip="DOCS" class="${s.chip==="DOCS"?"sel":""}">DOCS</button></div>`;
+  for(const d of list){
+    h+=`<div class="row"><button data-doc="${esc(d.path)}">${esc(d.path)}</button><span class="sz">${d.size}</span></div>`;
+  }
+  return h+"</div>";
+}
+
+function renderDocBody(){
+  const src = DOC_BODY;
+  let html = "";
+  const lines = src.split("\n");
+  let inPre = false, preBuf = [];
+  let inTable = false, tableBuf = [];
+  let inList = false;
+  const flushTable = () => {
+    if (!tableBuf.length) return;
+    const rows = tableBuf.map((r) => r.replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
+    const head = rows[0], body = rows.slice(2);
+    let t = "<table><thead><tr>" + head.map((c) => "<th>" + esc(c) + "</th>").join("") + "</tr></thead><tbody>";
+    for (const row of body) t += "<tr>" + row.map((c) => "<td>" + esc(c) + "</td>").join("") + "</tr>";
+    html += t + "</tbody></table>";
+    tableBuf = [];
+  };
+  for (const line of lines) {
+    if (/^```/.test(line)) {
+      if (inPre) { html += "<pre>" + esc(preBuf.join("\n")) + "</pre>"; preBuf = []; inPre = false; }
+      else inPre = true;
+      continue;
+    }
+    if (inPre) { preBuf.push(line); continue; }
+    if (/^\|.*\|$/.test(line.trim())) {
+      if (!inTable) { flushTable(); inTable = true; }
+      tableBuf.push(line.trim());
+      continue;
+    }
+    if (inTable) { flushTable(); inTable = false; }
+    if (/^# (.+)$/.test(line)) { html += '<div class="h">' + esc(line.slice(2)) + "</div>"; continue; }
+    if (/^## (.+)$/.test(line)) { html += '<div class="h">' + esc(line.slice(3)) + "</div>"; continue; }
+    if (/^- (.+)$/.test(line)) {
+      if (!inList) { html += '<div class="dim">'; inList = true; }
+      html += "- " + esc(line.slice(2)) + "<br>";
+      continue;
+    }
+    if (inList) { html += "</div>"; inList = false; }
+    if (line.trim() === "") { html += "<br>"; continue; }
+    html += esc(line) + "<br>";
+  }
+  if (inPre) html += "<pre>" + esc(preBuf.join("\n")) + "</pre>";
+  if (inTable) flushTable();
+  if (inList) html += "</div>";
+  return html;
+}
+
+/* ---------- WIZARD renderer ---------- */
+function renderWizard(){
+  const s=state;
+  let step=1, stepLabel="Open";
+  if(s.phase==="code-entry"){step=2;stepLabel="Enter code";}
+  if(s.phase==="pairing"){step=2;stepLabel="Enter code";}
+  if(s.phase==="paired"||s.phase==="empty"||s.phase==="loading"){step=3;stepLabel="Read";}
+  if(s.phase==="error-invalid"||s.phase==="error-expired"){step=2;stepLabel="Enter code";}
+  if(s.phase==="disconnected"){step=3;stepLabel="Read";}
+
+  const steps=[1,2,3].map(n=>{
+    const cls = n<step?"done":n===step?"cur":"";
+    const label = n===1?"Open":n===2?"Enter code":"Read";
+    return `<div class="w-step ${cls}"><span class="n">${n<step?"✓":n}</span>${label}${n<3?'<span class="line"></span>':''}</div>`;
+  }).join("");
+
+  let body="";
+  const conn = s.phase==="paired"||s.phase==="empty"||s.phase==="loading" ? `<span class="conn">paired · wormhole.zahranm.cloud</span>` : "";
+
+  if(s.phase==="first-run"){
+    body=`
+      <h1>Point at a codebase, read it from anywhere</h1>
+      <p>Run <b>docscrying serve</b> in a repo on any machine. This reader pairs through a wormhole, so nothing is installed here and no port is exposed.</p>
+      <div class="w-actions"><button class="primary" data-act="start">Start</button></div>`;
+  }
+  if(s.phase==="code-entry"){
+    body=`
+      <h1>Enter the pairing code</h1>
+      <p>Your terminal printed a code that looks like <b>docscrying-xxxxxxxxxxxxxxxx-xxxxxxxxxxxxxxxx</b>. Paste it below. Codes rotate every 10 minutes.</p>
+      <input class="code ${s.entered?"err":""}" data-autofocus id="w-code" value="${esc(s.code)}" placeholder="docscrying-…" spellcheck="false">
+      ${s.entered?'<div class="hint err">That code was not accepted. Check it against the terminal, then try again.</div>':'<div class="hint">The code is one-shot. A refresh after pairing will not re-consume it.</div>'}
+      <div class="w-actions"><button class="primary" data-act="pair">Pair</button></div>`;
+  }
+  if(s.phase==="pairing"){
+    body=`
+      <h1>Connecting</h1>
+      <p>Reaching the rendezvous and exchanging keys.</p>
+      <div class="w-progress"><div class="fill" style="width:${s.progress}%"></div><div class="stages"><span>rendezvous</span><span>key exchange</span><span>index</span></div></div>`;
+  }
+  if(s.phase==="paired"){
+    body=`
+      <h1>You're in</h1>
+      <p>${listCount()} docs indexed from <b>~/scry</b>. Pick one to read.</p>
+      ${renderWizardList()}`;
+  }
+  if(s.phase==="empty"){
+    body=`
+      <h1>Nothing to read yet</h1>
+      <p>This repo has no doc-like files (md, html, rst, txt, pdf, docx, READMEs). Point the serve at a repo that does.</p>
+      <div class="w-actions"><button class="primary" data-act="back">Back to tree</button></div>`;
+  }
+  if(s.phase==="loading"){
+    body=`
+      <h1>Opening doc</h1>
+      <p>Fetching <b>${esc(s.openDoc||"")}</b> through the wormhole.</p>
+      <div class="w-progress"><div class="fill" style="width:${s.progress}%"></div></div>`;
+  }
+  if(s.phase==="error-invalid"){
+    body=`
+      <h1>Code not accepted</h1>
+      <p>The code you entered does not match the active session. Check the terminal and try again.</p>
+      <div class="w-actions"><button class="primary" data-act="retry">Try again</button><button class="ghost" data-act="new-code">Get a new code</button></div>`;
+  }
+  if(s.phase==="error-expired"){
+    body=`
+      <h1>Code expired</h1>
+      <p>Pairing codes rotate every 10 minutes, and each code works once. Restart the serve to mint a fresh one.</p>
+      <div class="w-actions"><button class="primary" data-act="retry">Try again</button><button class="ghost" data-act="new-code">Get a new code</button></div>`;
+  }
+  if(s.phase==="disconnected"){
+    body=`
+      <h1>Session dropped</h1>
+      <p>The wormhole link went away. Reconnect with a fresh code to keep reading.</p>
+      <div class="w-actions"><button class="primary" data-act="retry">Reconnect</button></div>`;
+  }
+  if(s.phase==="paired" && s.openDoc){
+    body=`
+      <button class="w-back" data-act="back">← back to tree</button>
+      <div class="w-doc">${renderDocBody()}</div>`;
+  }
+
+  app.innerHTML=`
+  <div class="v-wizard">
+    <div class="w-top"><span class="mark">docscrying</span><span class="sp"></span>${conn}</div>
+    <div class="w-steps">${steps}</div>
+    <div class="w-body">${body}</div>
+  </div>`;
+}
+
+function renderWizardList(){
+  const s=state;
+  const list = s.chip==="SKILLS" ? SKILL_DOCS : s.chip==="DOCS" ? DOCS : [...DOCS,...SKILL_DOCS];
+  let h=`<div class="w-chips">`;
+  for(const c of ["ALL","SKILLS","DOCS"]){
+    h+=`<button class="${s.chip===c?"on":""}" data-chip="${c}">${c}</button>`;
+  }
+  h+=`</div><div class="w-list">`;
+  for(const d of list){
+    h+=`<button class="w-item" data-doc="${esc(d.path)}"><span class="ic">▸</span><span class="nm">${esc(d.path)}</span><span class="sz">${d.size}</span></button>`;
+  }
+  return h+"</div>";
+}
+
+function renderCompanionDocs(){
+  const s=state;
+  const list = s.chip==="SKILLS" ? SKILL_DOCS : s.chip==="DOCS" ? DOCS : [...DOCS,...SKILL_DOCS];
+  let h=`<div class="c-docs">`;
+  for(const d of list){
+    h+=`<button class="c-doc" data-doc="${esc(d.path)}"><span class="nm">${esc(d.path)}</span><span class="sz">${d.size}</span></button>`;
+  }
+  return h+"</div>";
+}
+
+/* ---------- COMPANION renderer ---------- */
+function renderCompanion(){
+  const s=state;
+  let headState="", headCls="", banner="";
+  const paired = s.phase==="paired"||s.phase==="empty"||s.phase==="loading";
+  if(paired){headState="paired";headCls="live";}
+  if(s.phase==="pairing"){headState="pairing";headCls="live";}
+  if(s.phase==="error-invalid"||s.phase==="error-expired"){headState="code problem";headCls="err";}
+  if(s.phase==="disconnected"){headState="disconnected";headCls="err";}
+  if(s.phase==="first-run"||s.phase==="code-entry"){headState="not paired";}
+
+  if(s.phase==="disconnected"){
+    banner=`<div class="c-banner">Session dropped. The wormhole link went away.<button data-act="retry">Reconnect</button></div>`;
+  }
+
+  let msgs="";
+  const bot=(h,meta)=>msgs+=`<div class="c-msg bot"><div class="c-bubble">${h}</div><div class="meta">${meta||"scry"}</div></div>`;
+  const me=(h)=>msgs+=`<div class="c-msg me"><div class="c-bubble">${h}</div><div class="meta">you</div></div>`;
+
+  if(s.phase==="first-run"){
+    bot("Run <b>docscrying serve</b> in any repo. I'll index the docs and hand you a pairing code. Nothing to install here.");
+    bot("Ready when you are. Say <b>pair</b> to start.");
+  }
+  if(s.phase==="code-entry"){
+    bot("Paste the pairing code from your terminal. It looks like <b>docscrying-xxxxxxxxxxxxxxxx-xxxxxxxxxxxxxxxx</b> and rotates every 10 minutes.");
+    me(s.code ? esc(s.code) : "…");
+    if(s.entered){
+      bot("<b>That code was not accepted.</b> Check it against the terminal, then try again. Codes are one-shot.");
+    }
+  }
+  if(s.phase==="pairing"){
+    bot("Reaching the rendezvous and exchanging keys.");
+    msgs+=`<div class="c-msg bot"><div class="c-typing"><i></i><i></i><i></i></div></div>`;
+  }
+  if(s.phase==="paired"){
+    bot(`Connected. <b>${listCount()} docs</b> indexed from <b>~/scry</b>. Pick one to read.`);
+    msgs+=`<div class="c-msg bot"><div class="c-docs">${renderCompanionDocs()}</div></div>`;
+  }
+  if(s.phase==="empty"){
+    bot("Connected, but this repo has <b>no doc-like files</b> (md, html, rst, txt, pdf, docx, READMEs). Point the serve at a repo that does.");
+  }
+  if(s.phase==="loading"){
+    bot(`Fetching <b>${esc(s.openDoc||"")}</b> through the wormhole.`);
+    msgs+=`<div class="c-msg bot"><div class="c-typing"><i></i><i></i><i></i></div></div>`;
+  }
+  if(s.phase==="error-invalid"){
+    bot("<b>Code not accepted.</b> It does not match the active session. Check the terminal and try again.");
+    msgs+=`<div class="c-msg bot"><div class="c-actions"><button class="primary" data-act="retry">Try again</button><button data-act="new-code">Get a new code</button></div></div>`;
+  }
+  if(s.phase==="error-expired"){
+    bot("<b>Code expired.</b> Codes rotate every 10 minutes and each works once. Restart the serve to mint a fresh one.");
+    msgs+=`<div class="c-msg bot"><div class="c-actions"><button class="primary" data-act="retry">Try again</button><button data-act="new-code">Get a new code</button></div></div>`;
+  }
+  if(s.phase==="disconnected"){
+    bot("The link went away. Reconnect with a fresh code to keep reading.");
+  }
+  if(s.phase==="paired" && s.openDoc){
+    msgs+=`<div class="c-msg bot"><div class="c-docview">${renderDocBody()}</div><div class="meta">${esc(s.openDoc)}</div></div>`;
+  }
+
+  let input="";
+  if(s.phase==="code-entry"){
+    input=`<div class="c-input"><input data-autofocus id="c-code" value="${esc(s.code)}" placeholder="docscrying-…" spellcheck="false" class="${s.entered?"err":""}"><button class="c-send" data-act="pair" ${s.code?"":"disabled"}>➤</button></div>`;
+  } else if(paired){
+    input=`<div class="c-input"><input placeholder="Search docs…" spellcheck="false"><button class="c-send" disabled>➤</button></div>`;
+  } else {
+    input=`<div class="c-input"><input data-autofocus id="c-cmd" placeholder="Type pair to start…" spellcheck="false"><button class="c-send" data-act="start">➤</button></div>`;
+  }
+
+  app.innerHTML=`
+  <div class="v-companion">
+    <div class="c-head">
+      <div class="c-ava">s</div>
+      <div><div class="who">scry</div><div class="sub">doc reader · wormhole.zahranm.cloud</div></div>
+      <span class="sp"></span>
+      <span class="state ${headCls}">${headState}</span>
+    </div>
+    ${banner}
+    <div class="c-body">${msgs}</div>
+    ${input}
+  </div>`;
+}
+
+/* ---------- render dispatch ---------- */
+function render(){
+  if(state.variant==="terminal")renderTerminal();
+  else if(state.variant==="wizard")renderWizard();
+  else renderCompanion();
+  focusPrimary();
+  document.querySelectorAll("#variant-group button").forEach(b=>b.classList.toggle("on",b.dataset.v===state.variant));
+  document.querySelectorAll("#state-group button").forEach(b=>b.classList.toggle("on",b.dataset.s===state.phase));
+}
+
+/* ---------- events ---------- */
+document.getElementById("variant-group").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b)return;
+  state.variant=b.dataset.v;
+  history.replaceState(null,"","?v="+state.variant);
+  render();
+});
+document.getElementById("state-group").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b)return;
+  state.phase=b.dataset.s; state.openDoc=null; state.entered=false; state.code="";
+  render();
+});
+
+app.addEventListener("click",e=>{
+  const act=e.target.closest("[data-act]");
+  const chip=e.target.closest("[data-chip]");
+  const doc=e.target.closest("[data-doc]");
+  if(act){
+    const a=act.dataset.act;
+    if(a==="start"){state.phase="code-entry";}
+    if(a==="pair"){state.phase="pairing";state.progress=0;state.stage="rendezvous";tickPairing();}
+    if(a==="retry"){state.phase="code-entry";state.entered=false;state.code="";}
+    if(a==="new-code"){state.phase="code-entry";state.entered=false;state.code="";}
+    if(a==="back"){state.openDoc=null;state.phase="paired";}
+    render();
+    return;
+  }
+  if(chip){state.chip=chip.dataset.chip;render();return;}
+  if(doc){
+    state.openDoc=doc.dataset.doc;
+    state.phase="loading";state.progress=0;
+    tickDoc();
+    return;
+  }
+});
+
+app.addEventListener("input",e=>{
+  const t=e.target;
+  if(t.id==="t-code"||t.id==="w-code"||t.id==="c-code"){state.code=t.value;state.entered=false;}
+  if(t.id==="t-cmd"||t.id==="c-cmd"){
+    if(t.value.trim().toLowerCase()==="pair"){state.phase="code-entry";render();}
+  }
+});
+
+app.addEventListener("keydown",e=>{
+  if(e.key==="Enter"){
+    const t=e.target;
+    if(t.id==="t-code"||t.id==="w-code"||t.id==="c-code"){state.phase="pairing";state.progress=0;tickPairing();render();}
+    if(t.id==="t-cmd"&&t.value.trim().toLowerCase()==="pair"){state.phase="code-entry";render();}
+  }
+});
+
+/* ---------- simulated progress ---------- */
+let pairTimer=null, docTimer=null;
+function tickPairing(){
+  clearInterval(pairTimer);
+  pairTimer=setInterval(()=>{
+    state.progress=Math.min(100,state.progress+14);
+    if(state.progress>=100){
+      clearInterval(pairTimer);
+      state.phase="paired";state.openDoc=null;
+    }
+    render();
+  },180);
+}
+function tickDoc(){
+  clearInterval(docTimer);
+  docTimer=setInterval(()=>{
+    state.progress=Math.min(100,state.progress+20);
+    if(state.progress>=100){
+      clearInterval(docTimer);
+      state.phase="paired";
+    }
+    render();
+  },160);
+}
+
+/* ---------- boot ---------- */
+const v=new URLSearchParams(location.search).get("v");
+if(v&&["terminal","wizard","companion"].includes(v))state.variant=v;
+render();
+</script>
+</body>
+</html>
