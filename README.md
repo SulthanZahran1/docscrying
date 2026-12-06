@@ -13,4 +13,4 @@ Both clients speak the same wire protocol over the wormhole pipe: hello-first wi
 
 ## Pairing infra
 
-Rendezvous + transit run at wormhole.zahranm.cloud / transit.zahranm.cloud (deployed from `~/hosted_projects/scry-pairing`). CLI defaults point there; both clients accept `--rendezvous` overrides.
+Rendezvous + transit run at wormhole.zahranm.dev / transit.zahranm.dev (deployed from `~/hosted_projects/scry-pairing`). CLI defaults point there; both clients accept `--rendezvous` overrides.
